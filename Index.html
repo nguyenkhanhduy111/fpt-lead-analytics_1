@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FPT Schools - Enterprise Marketing Analytics</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --fpt: #F05123; --dark: #002752; --light: #f8f9fc; }
+    body { background: var(--light); font-family: 'Inter', sans-serif; padding: 25px; }
+    .card { border: none; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); margin-bottom: 25px; }
+    .kpi-box { border-bottom: 4px solid var(--fpt); padding: 20px; transition: 0.3s; }
+    .kpi-box:hover { transform: translateY(-5px); }
+    .kpi-val { font-size: 2.5rem; font-weight: 800; color: var(--dark); }
+    .table-custom { font-size: 0.85rem; }
+    .bg-fpt { background: var(--fpt); color: white; }
+    .chart-h { height: 400px !important; }
+    #loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+  </style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="text-center">
+    <div class="spinner-border text-danger" style="width: 3rem; height: 3rem;"></div>
+    <div class="mt-2 fw-bold">ĐANG KẾT NỐI DỮ LIỆU...</div>
+  </div>
+</div>
+
+<div class="container-fluid">
+  <div class="row align-items-center mb-4">
+    <div class="col-md-7">
+      <h2 class="fw-bold m-0">HỆ THỐNG PHÂN TÍCH LEAD TRONG CHIẾN DỊCH</h2>
+      <span class="badge bg-fpt">BÁO CÁO DIGITAL MARKETING</span>
+    </div>
+    <div class="col-md-5 text-end">
+      <button class="btn btn-dark rounded-pill px-4" onclick="fetchData()">CẬP NHẬT DỮ LIỆU ĐỐI SOÁT</button>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4 text-center">
+    <div class="col-md-3"><div class="card kpi-box"><h6>TỔNG LEAD ĐÃ NHẬN</h6><div id="v-total" class="kpi-val">0</div></div></div>
+    <div class="col-md-3"><div class="card kpi-box" style="border-color: #28a745"><h6>LEAD SẠCH (QUAL)</h6><div id="v-qual" class="kpi-val text-success">0</div></div></div>
+    <div class="col-md-3"><div class="card kpi-box" style="border-color: #007bff"><h6>ĐÃ REG (CHỐT)</h6><div id="v-reg" class="kpi-val text-primary">0</div></div></div>
+    <div class="col-md-3"><div class="card kpi-box" style="border-color: #ffc107"><h6>ĐỘ SẠCH CHIẾN DỊCH</h6><div id="v-rate" class="kpi-val text-warning">0%</div></div></div>
+  </div>
+
+  <div class="row">
+    <div class="col-lg-4">
+      <div class="card p-3">
+        <h6 class="fw-bold border-bottom pb-2">Tỷ lệ Sạch/Rác theo Nhóm Nguồn</h6>
+        <canvas id="groupChart" height="300"></canvas>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="card p-3">
+        <h6 class="fw-bold border-bottom pb-2">Ma trận Lý do FAIL theo Nguồn con (Kênh)</h6>
+        <canvas id="failMatrixChart" class="chart-h"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-lg-12">
+      <div class="card p-4">
+        <h5 class="fw-bold mb-4">Deep Analytics: Hiệu suất & Nguồn Lead Chất lượng theo Nhân sự</h5>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle table-custom">
+            <thead class="bg-dark text-white text-center">
+              <tr>
+                <th>Người phụ trách</th>
+                <th>Tổng nhận</th>
+                <th>Chất lượng</th>
+                <th>Không đạt</th>
+                <th>Đã REG</th>
+                <th>Nguồn chính (Qual)</th>
+                <th>Hiệu suất (%)</th>
+              </tr>
+            </thead>
+            <tbody id="staffTable" class="text-center"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // LINK API CỦA BẠN
+  const API_URL = "https://script.google.com/macros/s/AKfycbx3Uwg9kP0_vzjY36Y0e1vONezEONGHJCGNc94I90Yh4fbsTIPxshZQmNzDHmbinFsM/exec";
+
+  let charts = {};
+
+  // Hàm lấy dữ liệu từ Apps Script (Dùng cho Vercel/Netlify)
+  async function fetchData() {
+    document.getElementById('loader').style.display = 'flex';
+    try {
+      const response = await fetch(API_URL);
+      const res = await response.json();
+      draw(res);
+    } catch (e) {
+      console.error("Lỗi kết nối:", e);
+      alert("Không thể tải dữ liệu. Vui lòng kiểm tra lại kết nối hoặc Deploy của Apps Script.");
+    }
+    document.getElementById('loader').style.display = 'none';
+  }
+
+  function draw(res) {
+    // Đổ dữ liệu vào KPI
+    document.getElementById('v-total').innerText = res.summary.total;
+    document.getElementById('v-qual').innerText = res.summary.qual;
+    document.getElementById('v-reg').innerText = res.summary.reg;
+    document.getElementById('v-rate').innerText = res.summary.rate + "%";
+
+    // 1. Chart Nhóm Nguồn (Stacked Group)
+    if(charts.g) charts.g.destroy();
+    charts.g = new Chart(document.getElementById('groupChart'), {
+      type: 'bar',
+      data: {
+        labels: Object.keys(res.groups),
+        datasets: [
+          { label: 'Sạch', data: Object.keys(res.groups).map(k => res.groups[k].q), backgroundColor: '#28a745' },
+          { label: 'Rác', data: Object.keys(res.groups).map(k => res.groups[k].u), backgroundColor: '#dc3545' }
+        ]
+      },
+      options: { 
+        responsive: true,
+        scales: { x: { stacked: true }, y: { stacked: true } } 
+      }
+    });
+
+    // 2. Chart Ma trận Fail (Horizontal Stacked Bar)
+    const sources = Object.keys(res.failMatrix).filter(s => {
+      let f = 0; res.reasons.forEach(r => f += res.failMatrix[s][r]); return f > 0;
+    });
+    const failDatasets = res.reasons.map((reason, i) => {
+      const colors = ['#e74a3b', '#f6c23e', '#4e73df', '#858796', '#36b9cc'];
+      return { 
+        label: reason, 
+        data: sources.map(s => res.failMatrix[s][reason]), 
+        backgroundColor: colors[i] 
+      };
+    });
+    
+    if(charts.f) charts.f.destroy();
+    charts.f = new Chart(document.getElementById('failMatrixChart'), {
+      type: 'bar',
+      data: { labels: sources, datasets: failDatasets },
+      options: { 
+        indexAxis: 'y', 
+        scales: { x: { stacked: true }, y: { stacked: true } }, 
+        maintainAspectRatio: false 
+      }
+    });
+
+    // 3. Bảng Nhân sự chi tiết
+    const tbody = document.getElementById('staffTable');
+    tbody.innerHTML = "";
+    Object.keys(res.staffData).sort().forEach(n => {
+      const d = res.staffData[n];
+      const rate = ((d.qual/d.total)*100).toFixed(1);
+      
+      let topSource = "N/A"; let max = 0;
+      for(let s in d.sources) { if(d.sources[s] > max) { max = d.sources[s]; topSource = s; } }
+
+      tbody.innerHTML += `<tr>
+        <td class="fw-bold text-primary">${n}</td>
+        <td>${d.total}</td>
+        <td class="text-success fw-bold">${d.qual}</td>
+        <td class="text-danger fw-bold">${d.unqual}</td>
+        <td class="text-primary fw-bold">${d.reg}</td>
+        <td><span class="badge bg-light text-dark border">${topSource} (${max})</span></td>
+        <td>
+          <div class="progress" style="height:8px"><div class="progress-bar ${rate > 50 ? 'bg-success' : 'bg-warning'}" style="width:${rate}%"></div></div>
+          <small>${rate}%</small>
+        </td>
+      </tr>`;
+    });
+  }
+
+  // Tự động tải dữ liệu khi trang web mở ra
+  window.onload = fetchData;
+</script>
+</body>
+</html>
